@@ -1,0 +1,48 @@
+"""Event schema contract."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from enum import Enum
+
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+
+class Channel(str, Enum):
+    phone = "phone"
+    chat = "chat"
+    email = "email"
+
+
+class SupportEvent(BaseModel):
+    event_id: str = Field(min_length=8, max_length=64)
+    event_date: date
+    channel: Channel
+    is_test: bool = False
+    duration_sec: int = Field(ge=0, le=7200)
+
+    @field_validator("event_date", mode="before")
+    @classmethod
+    def parse_date(cls, v: object) -> date:
+        if isinstance(v, date):
+            return v
+        if isinstance(v, str):
+            return date.fromisoformat(v)
+        if isinstance(v, datetime):
+            return v.date()
+        raise TypeError(f"unsupported date type: {type(v)}")
+
+
+def validate_event_dict(row: dict) -> SupportEvent:
+    return SupportEvent.model_validate(row)
+
+
+def validate_batch(rows: list[dict]) -> tuple[list[SupportEvent], list[str]]:
+    ok: list[SupportEvent] = []
+    errors: list[str] = []
+    for i, row in enumerate(rows):
+        try:
+            ok.append(validate_event_dict(row))
+        except ValidationError as exc:
+            errors.append(f"row {i}: {exc.errors()[0]['msg']}")
+    return ok, errors
