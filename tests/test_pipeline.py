@@ -133,6 +133,30 @@ def test_failed_mart_refresh_rolls_back_raw_table(monkeypatch) -> None:
             con.close()
 
 
+def test_register_failure_preserves_original_error(monkeypatch, tmp_path: Path) -> None:
+    class FailingRegisterConnection:
+        closed = False
+
+        def register(self, *args, **kwargs):
+            raise RuntimeError("simulated dataframe registration failure")
+
+        def execute(self, query, *args, **kwargs):
+            raise AssertionError("no transaction should be attempted")
+
+        def close(self):
+            self.closed = True
+
+    connection = FailingRegisterConnection()
+    monkeypatch.setattr(duckdb, "connect", lambda path: connection)
+    raw = tmp_path / "events.jsonl"
+    write_jsonl(raw, generate_events(2, seed=17))
+
+    with pytest.raises(RuntimeError, match="simulated dataframe registration failure"):
+        ingest(raw, tmp_path / "warehouse.duckdb")
+
+    assert connection.closed
+
+
 def test_quality_check_closes_connection_when_query_fails(monkeypatch) -> None:
     class FailingConnection:
         closed = False

@@ -40,9 +40,11 @@ def ingest(path: Path | None = None, db_path: Path | None = None) -> dict:
     db.parent.mkdir(parents=True, exist_ok=True)
     payload = pd.DataFrame([e.model_dump(mode="json") for e in events])
     con = duckdb.connect(str(db))
+    transaction_started = False
     try:
         con.register("events_df", payload)
         con.execute("BEGIN TRANSACTION")
+        transaction_started = True
         con.execute("CREATE OR REPLACE TABLE raw_events AS SELECT * FROM events_df")
         con.execute(
             """
@@ -61,8 +63,13 @@ def ingest(path: Path | None = None, db_path: Path | None = None) -> dict:
         )
         mart_rows = con.execute("SELECT COUNT(*) FROM mart_daily").fetchone()[0]
         con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
+        transaction_started = False
+    except Exception as exc:
+        if transaction_started:
+            try:
+                con.execute("ROLLBACK")
+            except duckdb.Error as rollback_error:
+                exc.add_note(f"Rollback also failed: {rollback_error}")
         raise
     finally:
         con.close()
