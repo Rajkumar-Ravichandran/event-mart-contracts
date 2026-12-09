@@ -34,3 +34,16 @@ def test_contract_rejects_empty_batch() -> None:
 
         with pytest.raises(ValueError, match="empty event batch"):
             ingest(raw, Path(td) / "wh.duckdb")
+
+
+def test_contract_rejects_duplicate_ids_before_creating_warehouse() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "duplicates.jsonl"
+        db = Path(td) / "wh.duckdb"
+        rows = generate_events(2, seed=3)
+        rows[1]["event_id"] = rows[0]["event_id"]
+        write_jsonl(raw, rows)
+
+        with pytest.raises(ValueError, match="duplicate event_id"):
+            ingest(raw, db)
+        assert not db.exists()

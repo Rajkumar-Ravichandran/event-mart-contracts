@@ -40,9 +40,16 @@ def validate_event_dict(row: dict) -> SupportEvent:
 def validate_batch(rows: list[dict]) -> tuple[list[SupportEvent], list[str]]:
     ok: list[SupportEvent] = []
     errors: list[str] = []
+    seen_ids: set[str] = set()
     for i, row in enumerate(rows):
         try:
-            ok.append(validate_event_dict(row))
+            event = validate_event_dict(row)
         except ValidationError as exc:
             errors.append(f"row {i}: {exc.errors()[0]['msg']}")
+            continue
+        if event.event_id in seen_ids:
+            errors.append(f"row {i}: duplicate event_id {event.event_id!r}")
+        else:
+            seen_ids.add(event.event_id)
+        ok.append(event)
     return ok, errors
