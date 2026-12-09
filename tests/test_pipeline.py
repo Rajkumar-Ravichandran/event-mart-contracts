@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from eventmart.contract import validate_event_dict
+from eventmart.contract import validate_batch, validate_event_dict
 from eventmart.generate import generate_events, write_jsonl
 from eventmart.pipeline import ingest
 from eventmart.quality import run_quality_checks
@@ -48,6 +48,16 @@ def test_contract_rejects_uncontracted_event_fields() -> None:
 
     with pytest.raises(ValueError, match="Extra inputs are not permitted"):
         validate_event_dict(row)
+
+
+def test_batch_contract_reports_unsupported_date_as_row_error() -> None:
+    row = generate_events(1, seed=12)[0]
+    row["event_date"] = 20250407
+
+    events, errors = validate_batch([row])
+
+    assert events == []
+    assert len(errors) == 1 and errors[0].startswith("row 0:")
 
 
 def test_contract_rejects_empty_batch() -> None:

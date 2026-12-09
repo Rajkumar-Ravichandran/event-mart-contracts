@@ -32,7 +32,7 @@ class SupportEvent(BaseModel):
             return v
         if isinstance(v, str):
             return date.fromisoformat(v)
-        raise TypeError(f"unsupported date type: {type(v)}")
+        raise ValueError(f"unsupported date type: {type(v)}")
 
 
 def validate_event_dict(row: dict) -> SupportEvent:
