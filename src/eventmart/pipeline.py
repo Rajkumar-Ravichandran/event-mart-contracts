@@ -52,11 +52,10 @@ def ingest(path: Path | None = None, db_path: Path | None = None) -> dict:
             SELECT
                 event_date::DATE AS event_date,
                 channel,
-                COUNT(*) AS contact_count,
-                AVG(duration_sec)::DOUBLE AS avg_duration_sec,
+                COUNT(*) FILTER (WHERE NOT is_test) AS contact_count,
+                AVG(duration_sec) FILTER (WHERE NOT is_test)::DOUBLE AS avg_duration_sec,
                 SUM(CASE WHEN is_test THEN 1 ELSE 0 END) AS test_rows
             FROM raw_events
-            WHERE NOT is_test
             GROUP BY 1, 2
             ORDER BY 1, 2
             """

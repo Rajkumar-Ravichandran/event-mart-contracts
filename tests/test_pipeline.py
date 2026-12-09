@@ -22,6 +22,31 @@ def test_ingest_builds_mart() -> None:
         assert not run_quality_checks(db)
 
 
+def test_mart_counts_test_rows_without_including_them_as_contacts(tmp_path: Path) -> None:
+    rows = generate_events(2, seed=23)
+    rows[0]["event_date"] = rows[1]["event_date"]
+    rows[0]["channel"] = rows[1]["channel"]
+    rows[0]["is_test"] = False
+    rows[1]["is_test"] = True
+    raw = tmp_path / "events.jsonl"
+    db = tmp_path / "warehouse.duckdb"
+    write_jsonl(raw, rows)
+
+    ingest(raw, db)
+
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        contact_count, avg_duration, test_rows = con.execute(
+            "SELECT contact_count, avg_duration_sec, test_rows FROM mart_daily"
+        ).fetchone()
+    finally:
+        con.close()
+    assert contact_count == 1
+    assert avg_duration == rows[0]["duration_sec"]
+    assert test_rows == 1
+    assert not run_quality_checks(db)
+
+
 def test_contract_rejects_bad_rows() -> None:
     with tempfile.TemporaryDirectory() as td:
         raw = Path(td) / "bad.jsonl"
