@@ -26,12 +26,12 @@ class SupportEvent(BaseModel):
     @field_validator("event_date", mode="before")
     @classmethod
     def parse_date(cls, v: object) -> date:
+        if isinstance(v, datetime):
+            return v.date()
         if isinstance(v, date):
             return v
         if isinstance(v, str):
             return date.fromisoformat(v)
-        if isinstance(v, datetime):
-            return v.date()
         raise TypeError(f"unsupported date type: {type(v)}")
 
 

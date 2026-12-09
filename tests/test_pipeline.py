@@ -1,4 +1,5 @@
 import tempfile
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -157,3 +158,13 @@ def test_quality_check_detects_missing_aggregate_contacts() -> None:
         errors = run_quality_checks(db)
 
         assert any("contact total" in error for error in errors)
+
+
+def test_contract_normalizes_datetime_to_event_date() -> None:
+    row = generate_events(1, seed=13)[0]
+    row["event_date"] = datetime(2025, 4, 7, 23, 30, tzinfo=UTC)
+
+    event = validate_event_dict(row)
+
+    assert event.event_date == date(2025, 4, 7)
+    assert not isinstance(event.event_date, datetime)
