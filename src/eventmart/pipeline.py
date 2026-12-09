@@ -19,9 +19,13 @@ DB = DATA / "warehouse.duckdb"
 def load_raw_rows(path: Path | None = None) -> list[dict]:
     p = path or RAW
     rows: list[dict] = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.strip():
+    for line_number, line in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
             rows.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid JSON in {p} on line {line_number}: {exc.msg}") from exc
     return rows
 
 

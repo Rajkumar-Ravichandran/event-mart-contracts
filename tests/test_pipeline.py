@@ -168,3 +168,11 @@ def test_contract_normalizes_datetime_to_event_date() -> None:
 
     assert event.event_date == date(2025, 4, 7)
     assert not isinstance(event.event_date, datetime)
+
+
+def test_ingest_reports_malformed_jsonl_line(tmp_path: Path) -> None:
+    raw = tmp_path / "events.jsonl"
+    raw.write_text('{"event_id":"valid001"}\nnot-json\n', encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"events.jsonl on line 2: Expecting value"):
+        ingest(raw, tmp_path / "warehouse.duckdb")
