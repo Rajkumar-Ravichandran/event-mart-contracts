@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 
 class Channel(str, Enum):
@@ -15,6 +15,8 @@ class Channel(str, Enum):
 
 
 class SupportEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     event_id: str = Field(min_length=8, max_length=64, strict=True)
     event_date: date
     channel: Channel
