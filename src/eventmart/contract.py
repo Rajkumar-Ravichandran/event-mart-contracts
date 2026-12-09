@@ -15,11 +15,11 @@ class Channel(str, Enum):
 
 
 class SupportEvent(BaseModel):
-    event_id: str = Field(min_length=8, max_length=64)
+    event_id: str = Field(min_length=8, max_length=64, strict=True)
     event_date: date
     channel: Channel
-    is_test: bool = False
-    duration_sec: int = Field(ge=0, le=7200)
+    is_test: bool = Field(default=False, strict=True)
+    duration_sec: int = Field(ge=0, le=7200, strict=True)
 
     @field_validator("event_date", mode="before")
     @classmethod

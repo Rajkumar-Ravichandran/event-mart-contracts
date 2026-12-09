@@ -4,6 +4,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from eventmart.contract import validate_event_dict
 from eventmart.generate import generate_events, write_jsonl
 from eventmart.pipeline import ingest
 from eventmart.quality import run_quality_checks
@@ -26,6 +27,18 @@ def test_contract_rejects_bad_rows() -> None:
         write_jsonl(raw, generate_events(50, plant_bad_rows=True))
         with pytest.raises(ValueError, match="contract failed"):
             ingest(raw, Path(td) / "wh.duckdb")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("duration_sec", True), ("duration_sec", "300"), ("event_id", 12345678)],
+)
+def test_contract_rejects_coercible_wrong_types(field: str, value: object) -> None:
+    row = generate_events(1, seed=9)[0]
+    row[field] = value
+
+    with pytest.raises(ValueError):
+        validate_event_dict(row)
 
 
 def test_contract_rejects_empty_batch() -> None:
