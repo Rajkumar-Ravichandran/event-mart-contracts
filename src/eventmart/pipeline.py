@@ -36,25 +36,32 @@ def ingest(path: Path | None = None, db_path: Path | None = None) -> dict:
     db.parent.mkdir(parents=True, exist_ok=True)
     payload = pd.DataFrame([e.model_dump(mode="json") for e in events])
     con = duckdb.connect(str(db))
-    con.register("events_df", payload)
-    con.execute("CREATE OR REPLACE TABLE raw_events AS SELECT * FROM events_df")
-    con.execute(
-        """
-        CREATE OR REPLACE TABLE mart_daily AS
-        SELECT
-            event_date::DATE AS event_date,
-            channel,
-            COUNT(*) AS contact_count,
-            AVG(duration_sec)::DOUBLE AS avg_duration_sec,
-            SUM(CASE WHEN is_test THEN 1 ELSE 0 END) AS test_rows
-        FROM raw_events
-        WHERE NOT is_test
-        GROUP BY 1, 2
-        ORDER BY 1, 2
-        """
-    )
-    mart_rows = con.execute("SELECT COUNT(*) FROM mart_daily").fetchone()[0]
-    con.close()
+    try:
+        con.register("events_df", payload)
+        con.execute("BEGIN TRANSACTION")
+        con.execute("CREATE OR REPLACE TABLE raw_events AS SELECT * FROM events_df")
+        con.execute(
+            """
+            CREATE OR REPLACE TABLE mart_daily AS
+            SELECT
+                event_date::DATE AS event_date,
+                channel,
+                COUNT(*) AS contact_count,
+                AVG(duration_sec)::DOUBLE AS avg_duration_sec,
+                SUM(CASE WHEN is_test THEN 1 ELSE 0 END) AS test_rows
+            FROM raw_events
+            WHERE NOT is_test
+            GROUP BY 1, 2
+            ORDER BY 1, 2
+            """
+        )
+        mart_rows = con.execute("SELECT COUNT(*) FROM mart_daily").fetchone()[0]
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.close()
     return {"raw_rows": len(events), "mart_rows": mart_rows, "db": str(db)}
 
 

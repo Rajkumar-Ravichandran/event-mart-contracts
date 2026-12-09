@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from eventmart.generate import generate_events, write_jsonl
@@ -47,3 +48,54 @@ def test_contract_rejects_duplicate_ids_before_creating_warehouse() -> None:
         with pytest.raises(ValueError, match="duplicate event_id"):
             ingest(raw, db)
         assert not db.exists()
+
+
+def test_failed_mart_refresh_rolls_back_raw_table(monkeypatch) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "events.jsonl"
+        db = Path(td) / "wh.duckdb"
+        write_jsonl(raw, generate_events(5, seed=1))
+        ingest(raw, db)
+        original_connect = duckdb.connect
+        baseline = original_connect(str(db), read_only=True)
+        try:
+            previous_mart_count = baseline.execute(
+                "SELECT SUM(contact_count) FROM mart_daily"
+            ).fetchone()[0]
+        finally:
+            baseline.close()
+
+        class FailingMartConnection:
+            def __init__(self, connection):
+                self.connection = connection
+
+            def register(self, *args, **kwargs):
+                return self.connection.register(*args, **kwargs)
+
+            def execute(self, query, *args, **kwargs):
+                if "CREATE OR REPLACE TABLE mart_daily" in query:
+                    raise RuntimeError("simulated mart refresh failure")
+                return self.connection.execute(query, *args, **kwargs)
+
+            def close(self):
+                self.connection.close()
+
+        monkeypatch.setattr(
+            duckdb,
+            "connect",
+            lambda path: FailingMartConnection(original_connect(path)),
+        )
+        write_jsonl(raw, generate_events(9, seed=2))
+
+        with pytest.raises(RuntimeError, match="simulated mart refresh failure"):
+            ingest(raw, db)
+
+        con = original_connect(str(db), read_only=True)
+        try:
+            assert con.execute("SELECT COUNT(*) FROM raw_events").fetchone()[0] == 5
+            assert (
+                con.execute("SELECT SUM(contact_count) FROM mart_daily").fetchone()[0]
+                == previous_mart_count
+            )
+        finally:
+            con.close()
