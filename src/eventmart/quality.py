@@ -30,6 +30,18 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
         if null_channel:
             errors.append("mart_daily has null channel")
 
+        raw_contacts = con.execute("SELECT COUNT(*) FROM raw_events WHERE NOT is_test").fetchone()[
+            0
+        ]
+        mart_contacts = con.execute(
+            "SELECT COALESCE(SUM(contact_count), 0) FROM mart_daily"
+        ).fetchone()[0]
+        if raw_contacts != mart_contacts:
+            errors.append(
+                f"mart_daily contact total ({mart_contacts}) does not match "
+                f"non-test raw_events ({raw_contacts})"
+            )
+
         negative = con.execute("SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0").fetchone()[
             0
         ]

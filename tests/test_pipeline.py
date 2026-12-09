@@ -118,3 +118,21 @@ def test_quality_check_closes_connection_when_query_fails(monkeypatch) -> None:
         run_quality_checks(Path("unused.duckdb"))
 
     assert connection.closed
+
+
+def test_quality_check_detects_missing_aggregate_contacts() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "events.jsonl"
+        db = Path(td) / "wh.duckdb"
+        write_jsonl(raw, generate_events(50, seed=4))
+        ingest(raw, db)
+
+        con = duckdb.connect(str(db))
+        try:
+            con.execute("DELETE FROM mart_daily WHERE channel = 'phone'")
+        finally:
+            con.close()
+
+        errors = run_quality_checks(db)
+
+        assert any("contact total" in error for error in errors)
