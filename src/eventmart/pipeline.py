@@ -27,6 +27,8 @@ def load_raw_rows(path: Path | None = None) -> list[dict]:
 
 def ingest(path: Path | None = None, db_path: Path | None = None) -> dict:
     raw = load_raw_rows(path)
+    if not raw:
+        raise ValueError("contract failed (empty event batch)")
     events, errors = validate_batch(raw)
     if errors:
         raise ValueError(f"contract failed ({len(errors)} rows): {errors[0]}")

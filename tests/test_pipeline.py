@@ -25,3 +25,12 @@ def test_contract_rejects_bad_rows() -> None:
         write_jsonl(raw, generate_events(50, plant_bad_rows=True))
         with pytest.raises(ValueError, match="contract failed"):
             ingest(raw, Path(td) / "wh.duckdb")
+
+
+def test_contract_rejects_empty_batch() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "empty.jsonl"
+        raw.write_text("\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="empty event batch"):
+            ingest(raw, Path(td) / "wh.duckdb")
