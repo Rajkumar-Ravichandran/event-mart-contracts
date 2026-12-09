@@ -13,26 +13,28 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
     db = db_path or DB
     con = duckdb.connect(str(db))
     errors: list[str] = []
+    try:
+        dupes = con.execute(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT event_id FROM raw_events GROUP BY 1 HAVING COUNT(*) > 1
+            )
+            """
+        ).fetchone()[0]
+        if dupes:
+            errors.append(f"duplicate event_id groups: {dupes}")
 
-    dupes = con.execute(
-        """
-        SELECT COUNT(*) FROM (
-            SELECT event_id FROM raw_events GROUP BY 1 HAVING COUNT(*) > 1
-        )
-        """
-    ).fetchone()[0]
-    if dupes:
-        errors.append(f"duplicate event_id groups: {dupes}")
+        null_channel = con.execute(
+            "SELECT COUNT(*) FROM mart_daily WHERE channel IS NULL"
+        ).fetchone()[0]
+        if null_channel:
+            errors.append("mart_daily has null channel")
 
-    null_channel = con.execute("SELECT COUNT(*) FROM mart_daily WHERE channel IS NULL").fetchone()[
-        0
-    ]
-    if null_channel:
-        errors.append("mart_daily has null channel")
-
-    negative = con.execute("SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0").fetchone()[0]
-    if negative:
-        errors.append("raw_events has negative duration")
-
-    con.close()
+        negative = con.execute("SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0").fetchone()[
+            0
+        ]
+        if negative:
+            errors.append("raw_events has negative duration")
+    finally:
+        con.close()
     return errors

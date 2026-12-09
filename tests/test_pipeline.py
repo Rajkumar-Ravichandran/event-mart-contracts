@@ -99,3 +99,22 @@ def test_failed_mart_refresh_rolls_back_raw_table(monkeypatch) -> None:
             )
         finally:
             con.close()
+
+
+def test_quality_check_closes_connection_when_query_fails(monkeypatch) -> None:
+    class FailingConnection:
+        closed = False
+
+        def execute(self, query):
+            raise RuntimeError("simulated quality query failure")
+
+        def close(self):
+            self.closed = True
+
+    connection = FailingConnection()
+    monkeypatch.setattr(duckdb, "connect", lambda path: connection)
+
+    with pytest.raises(RuntimeError, match="simulated quality query failure"):
+        run_quality_checks(Path("unused.duckdb"))
+
+    assert connection.closed
