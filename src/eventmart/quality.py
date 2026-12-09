@@ -30,6 +30,44 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
         if null_channel:
             errors.append("mart_daily has null channel")
 
+        duplicate_grains = con.execute(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT event_date, channel FROM mart_daily
+                GROUP BY event_date, channel HAVING COUNT(*) > 1
+            )
+            """
+        ).fetchone()[0]
+        if duplicate_grains:
+            errors.append(f"mart_daily has duplicate event_date/channel groups: {duplicate_grains}")
+
+        mismatched_groups = con.execute(
+            """
+            WITH expected AS (
+                SELECT
+                    event_date::DATE AS event_date,
+                    channel,
+                    COUNT(*) FILTER (WHERE NOT is_test) AS contact_count,
+                    AVG(duration_sec) FILTER (WHERE NOT is_test)::DOUBLE AS avg_duration_sec,
+                    SUM(CASE WHEN is_test THEN 1 ELSE 0 END) AS test_rows
+                FROM raw_events
+                GROUP BY 1, 2
+            )
+            SELECT COUNT(*)
+            FROM expected e
+            FULL OUTER JOIN mart_daily m USING (event_date, channel)
+            WHERE e.event_date IS NULL OR m.event_date IS NULL
+                OR e.contact_count IS DISTINCT FROM m.contact_count
+                OR e.avg_duration_sec IS DISTINCT FROM m.avg_duration_sec
+                OR e.test_rows IS DISTINCT FROM m.test_rows
+            """
+        ).fetchone()[0]
+        if mismatched_groups:
+            errors.append(
+                "mart_daily aggregate rows do not match raw_events by event_date/channel: "
+                f"{mismatched_groups} mismatched groups"
+            )
+
         raw_contacts = con.execute("SELECT COUNT(*) FROM raw_events WHERE NOT is_test").fetchone()[
             0
         ]

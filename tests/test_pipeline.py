@@ -219,6 +219,38 @@ def test_quality_check_detects_missing_aggregate_contacts() -> None:
         assert any("contact total" in error for error in errors)
 
 
+def test_quality_check_detects_group_errors_that_preserve_contact_total() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "events.jsonl"
+        db = Path(td) / "wh.duckdb"
+        write_jsonl(raw, generate_events(100, seed=24))
+        ingest(raw, db)
+
+        con = duckdb.connect(str(db))
+        try:
+            groups = con.execute(
+                """SELECT event_date, channel, contact_count FROM mart_daily
+                   WHERE contact_count > 0 ORDER BY event_date, channel LIMIT 2"""
+            ).fetchall()
+            assert len(groups) == 2
+            for event_date, channel, delta in (
+                (*groups[0][0:2], 1),
+                (*groups[1][0:2], -1),
+            ):
+                con.execute(
+                    "UPDATE mart_daily SET contact_count = contact_count + ? "
+                    "WHERE event_date = ? AND channel = ?",
+                    [delta, event_date, channel],
+                )
+        finally:
+            con.close()
+
+        errors = run_quality_checks(db)
+
+        assert not any("contact total" in error for error in errors)
+        assert any("aggregate rows do not match raw_events" in error for error in errors)
+
+
 def test_contract_normalizes_datetime_to_event_date() -> None:
     row = generate_events(1, seed=13)[0]
     row["event_date"] = datetime(2025, 4, 7, 23, 30, tzinfo=UTC)
