@@ -80,11 +80,13 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
                 f"non-test raw_events ({raw_contacts})"
             )
 
-        negative = con.execute("SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0").fetchone()[
-            0
-        ]
-        if negative:
-            errors.append("raw_events has negative duration")
+        invalid_duration = con.execute(
+            "SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0 OR duration_sec > 7200"
+        ).fetchone()[0]
+        if invalid_duration:
+            errors.append(
+                f"raw_events has {invalid_duration} duration value(s) outside contract range [0, 7200]"
+            )
     finally:
         con.close()
     return errors
