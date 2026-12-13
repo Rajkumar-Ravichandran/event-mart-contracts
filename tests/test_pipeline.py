@@ -227,6 +227,30 @@ def test_quality_check_detects_missing_aggregate_contacts() -> None:
         assert any("contact total" in error for error in errors)
 
 
+@pytest.mark.parametrize("duration", [-1, 7201])
+def test_quality_check_detects_duration_outside_contract_range(
+    tmp_path: Path, duration: int
+) -> None:
+    rows = generate_events(1, seed=32)
+    rows[0]["is_test"] = False
+    raw = tmp_path / "events.jsonl"
+    db = tmp_path / "warehouse.duckdb"
+    write_jsonl(raw, rows)
+    ingest(raw, db)
+
+    con = duckdb.connect(str(db))
+    try:
+        con.execute("UPDATE raw_events SET duration_sec = ?", [duration])
+        con.execute("UPDATE mart_daily SET avg_duration_sec = ?", [duration])
+    finally:
+        con.close()
+
+    errors = run_quality_checks(db)
+
+    assert any("duration value(s) outside contract range [0, 7200]" in error for error in errors)
+    assert not any("aggregate rows do not match" in error for error in errors)
+
+
 def test_quality_check_detects_group_errors_that_preserve_contact_total() -> None:
     with tempfile.TemporaryDirectory() as td:
         raw = Path(td) / "events.jsonl"
