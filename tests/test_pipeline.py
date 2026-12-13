@@ -227,6 +227,36 @@ def test_quality_check_detects_missing_aggregate_contacts() -> None:
         assert any("contact total" in error for error in errors)
 
 
+def test_quality_check_detects_unsupported_channel_even_when_mart_matches(
+    tmp_path: Path,
+) -> None:
+    rows = generate_events(1, seed=41)
+    raw = tmp_path / "events.jsonl"
+    db = tmp_path / "warehouse.duckdb"
+    write_jsonl(raw, rows)
+    ingest(raw, db)
+
+    con = duckdb.connect(str(db))
+    try:
+        event_date = rows[0]["event_date"]
+        valid_channel = rows[0]["channel"]
+        con.execute(
+            "UPDATE raw_events SET channel = 'sms' WHERE event_date = ? AND channel = ?",
+            [event_date, valid_channel],
+        )
+        con.execute(
+            "UPDATE mart_daily SET channel = 'sms' WHERE event_date = ? AND channel = ?",
+            [event_date, valid_channel],
+        )
+    finally:
+        con.close()
+
+    errors = run_quality_checks(db)
+
+    assert any("unsupported channel" in error for error in errors)
+    assert not any("aggregate rows do not match" in error for error in errors)
+
+
 @pytest.mark.parametrize("duration", [-1, 7201])
 def test_quality_check_detects_duration_outside_contract_range(
     tmp_path: Path, duration: int
