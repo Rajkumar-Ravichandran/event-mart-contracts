@@ -6,6 +6,7 @@ from pathlib import Path
 
 import duckdb
 
+from eventmart.contract import Channel
 from eventmart.pipeline import DB
 
 
@@ -29,6 +30,18 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
         ).fetchone()[0]
         if null_channel:
             errors.append("mart_daily has null channel")
+
+        allowed_channels = [channel.value for channel in Channel]
+        placeholders = ", ".join("?" for _ in allowed_channels)
+        unsupported_channels = con.execute(
+            f"SELECT COUNT(*) FROM raw_events WHERE channel NOT IN ({placeholders})",
+            allowed_channels,
+        ).fetchone()[0]
+        if unsupported_channels:
+            errors.append(
+                f"raw_events has {unsupported_channels} unsupported channel value(s); "
+                f"allowed channels are {', '.join(allowed_channels)}"
+            )
 
         duplicate_grains = con.execute(
             """
