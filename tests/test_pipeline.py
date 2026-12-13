@@ -67,6 +67,14 @@ def test_contract_rejects_coercible_wrong_types(field: str, value: object) -> No
         validate_event_dict(row)
 
 
+def test_contract_rejects_whitespace_only_event_id() -> None:
+    row = generate_events(1, seed=10)[0]
+    row["event_id"] = " " * 8
+
+    with pytest.raises(ValueError, match="event_id must not be blank"):
+        validate_event_dict(row)
+
+
 def test_contract_rejects_uncontracted_event_fields() -> None:
     row = generate_events(1, seed=11)[0]
     row["customer_email"] = "private@example.com"

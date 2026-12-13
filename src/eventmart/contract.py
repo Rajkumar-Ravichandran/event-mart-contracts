@@ -23,6 +23,13 @@ class SupportEvent(BaseModel):
     is_test: bool = Field(default=False, strict=True)
     duration_sec: int = Field(ge=0, le=7200, strict=True)
 
+    @field_validator("event_id")
+    @classmethod
+    def require_nonblank_id(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("event_id must not be blank")
+        return value
+
     @field_validator("event_date", mode="before")
     @classmethod
     def parse_date(cls, v: object) -> date:
