@@ -34,7 +34,7 @@ class SupportEvent(BaseModel):
     @classmethod
     def parse_date(cls, v: object) -> date:
         if isinstance(v, datetime):
-            return v.date()
+            raise ValueError("event_date must be a calendar date, not a timestamp")
         if isinstance(v, date):
             return v
         if isinstance(v, str):

@@ -93,6 +93,18 @@ def test_batch_contract_reports_unsupported_date_as_row_error() -> None:
     assert len(errors) == 1 and errors[0].startswith("row 0:")
 
 
+@pytest.mark.parametrize(
+    "timestamp",
+    [datetime(2025, 4, 7), datetime(2025, 4, 7, tzinfo=UTC)],
+)
+def test_contract_rejects_timestamps_for_daily_event_date(timestamp: datetime) -> None:
+    row = generate_events(1, seed=13)[0]
+    row["event_date"] = timestamp
+
+    with pytest.raises(ValueError, match="calendar date, not a timestamp"):
+        validate_event_dict(row)
+
+
 def test_contract_rejects_empty_batch() -> None:
     with tempfile.TemporaryDirectory() as td:
         raw = Path(td) / "empty.jsonl"
