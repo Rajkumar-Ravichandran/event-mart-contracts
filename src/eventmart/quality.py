@@ -94,7 +94,8 @@ def run_quality_checks(db_path: Path | None = None) -> list[str]:
             )
 
         invalid_duration = con.execute(
-            "SELECT COUNT(*) FROM raw_events WHERE duration_sec < 0 OR duration_sec > 7200"
+            "SELECT COUNT(*) FROM raw_events "
+            "WHERE duration_sec IS NULL OR duration_sec < 0 OR duration_sec > 7200"
         ).fetchone()[0]
         if invalid_duration:
             errors.append(

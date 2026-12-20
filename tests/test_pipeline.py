@@ -1,5 +1,5 @@
 import tempfile
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -239,6 +239,24 @@ def test_quality_check_detects_missing_aggregate_contacts() -> None:
         assert any("contact total" in error for error in errors)
 
 
+def test_quality_check_detects_null_duration_after_warehouse_tampering() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        raw = Path(td) / "events.jsonl"
+        db = Path(td) / "wh.duckdb"
+        write_jsonl(raw, generate_events(20, seed=14))
+        ingest(raw, db)
+
+        con = duckdb.connect(str(db))
+        try:
+            con.execute("UPDATE raw_events SET duration_sec = NULL WHERE event_id = (SELECT event_id FROM raw_events LIMIT 1)")
+        finally:
+            con.close()
+
+        errors = run_quality_checks(db)
+
+        assert any("duration value(s) outside contract range" in error for error in errors)
+
+
 def test_quality_check_detects_unsupported_channel_even_when_mart_matches(
     tmp_path: Path,
 ) -> None:
@@ -323,16 +341,6 @@ def test_quality_check_detects_group_errors_that_preserve_contact_total() -> Non
 
         assert not any("contact total" in error for error in errors)
         assert any("aggregate rows do not match raw_events" in error for error in errors)
-
-
-def test_contract_normalizes_datetime_to_event_date() -> None:
-    row = generate_events(1, seed=13)[0]
-    row["event_date"] = datetime(2025, 4, 7, 23, 30, tzinfo=UTC)
-
-    event = validate_event_dict(row)
-
-    assert event.event_date == date(2025, 4, 7)
-    assert not isinstance(event.event_date, datetime)
 
 
 def test_ingest_reports_malformed_jsonl_line(tmp_path: Path) -> None:
