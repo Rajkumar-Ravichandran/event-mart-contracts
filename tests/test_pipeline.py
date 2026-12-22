@@ -248,7 +248,9 @@ def test_quality_check_detects_null_duration_after_warehouse_tampering() -> None
 
         con = duckdb.connect(str(db))
         try:
-            con.execute("UPDATE raw_events SET duration_sec = NULL WHERE event_id = (SELECT event_id FROM raw_events LIMIT 1)")
+            con.execute(
+                "UPDATE raw_events SET duration_sec = NULL WHERE event_id = (SELECT event_id FROM raw_events LIMIT 1)"
+            )
         finally:
             con.close()
 
