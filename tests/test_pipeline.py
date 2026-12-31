@@ -6,6 +6,7 @@ import duckdb
 import pytest
 
 from eventmart.contract import validate_batch, validate_event_dict
+from eventmart.delivery import MAX_EVENT_COUNT, simulate_batch_replacements
 from eventmart.generate import generate_events, write_jsonl
 from eventmart.pipeline import ingest
 from eventmart.quality import run_quality_checks
@@ -20,6 +21,36 @@ def test_ingest_builds_mart() -> None:
         assert out["raw_rows"] == 500
         assert out["mart_rows"] > 0
         assert not run_quality_checks(db)
+
+
+def test_batch_simulation_is_deterministic_and_checks_failure_cases() -> None:
+    first = simulate_batch_replacements(seed=37, event_count=30)
+    second = simulate_batch_replacements(seed=37, event_count=30)
+
+    assert first == second
+    assert [scenario["scenario"] for scenario in first["scenarios"]] == [
+        "initial_batch",
+        "full_batch_replay",
+        "row_order_permutation",
+        "partial_then_full_batch",
+        "corrected_full_batch",
+        "duplicate_id_in_batch",
+    ]
+    assert [scenario["result"] for scenario in first["scenarios"]] == [
+        "accepted",
+        "same_aggregate",
+        "same_aggregate",
+        "full_aggregate_restored",
+        "accepted_as_replacement",
+        "rejected_without_state_change",
+    ]
+
+
+def test_batch_simulation_requires_a_bounded_event_count() -> None:
+    with pytest.raises(ValueError, match="between 2"):
+        simulate_batch_replacements(event_count=1)
+    with pytest.raises(ValueError, match=str(MAX_EVENT_COUNT)):
+        simulate_batch_replacements(event_count=MAX_EVENT_COUNT + 1)
 
 
 def test_mart_counts_test_rows_without_including_them_as_contacts(tmp_path: Path) -> None:
