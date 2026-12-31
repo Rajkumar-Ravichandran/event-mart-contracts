@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 
+from eventmart.delivery import simulate_batch_replacements
 from eventmart.generate import generate_events, write_jsonl
 from eventmart.pipeline import RAW, ingest, refresh_demo_data
 from eventmart.quality import run_quality_checks
@@ -24,6 +25,12 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("quality", help="Run mart quality checks")
 
+    simulation = sub.add_parser(
+        "simulate", help="Run deterministic complete-batch replacement checks"
+    )
+    simulation.add_argument("--seed", type=int, default=0)
+    simulation.add_argument("--events", type=int, default=100)
+
     args = parser.parse_args(argv)
     if args.cmd == "refresh":
         refresh_demo_data()
@@ -38,6 +45,13 @@ def main(argv: list[str] | None = None) -> None:
 
         path = Path(args.raw) if args.raw else None
         print(json.dumps(ingest(path), indent=2))
+        return
+    if args.cmd == "simulate":
+        print(
+            json.dumps(
+                simulate_batch_replacements(seed=args.seed, event_count=args.events), indent=2
+            )
+        )
         return
     errs = run_quality_checks()
     if errs:
